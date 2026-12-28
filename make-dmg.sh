@@ -2,7 +2,7 @@
 set -e
 APP="build/Release/BLEUnlock.app"
 NAME="BLEUnlock"
-VERSION="1.12.5"
+VERSION=$(rg -o 'MARKETING_VERSION = [^;]+' BLEUnlock.xcodeproj/project.pbxproj | head -1 | sed 's/[^0-9.]//g')
 DIST="dist"
 
 # Build (clean + ad-hoc re-sign)
