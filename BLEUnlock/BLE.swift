@@ -234,7 +234,6 @@ class BLE: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         monitoredUUID = uuid
         proximityTimer?.invalidate()
         resetSignalTimer()
-        presence = true
         monitoredPeripheral = nil
         activeModeTimer?.invalidate()
         activeModeTimer = nil
@@ -322,6 +321,14 @@ class BLE: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
         presence = true
         delegate?.updatePresence(presence: true, reason: "close")
         latestRSSIs.removeAll()
+    }
+
+    func invalidatePresence(reason: String) {
+        proximityMonitor.reset(reason: reason)
+        proximityTimer?.invalidate()
+        proximityTimer = nil
+        latestRSSIs.removeAll()
+        presence = false
     }
 
     func updateMonitoredPeripheral(_ rssi: Int) {

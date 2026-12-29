@@ -54,6 +54,7 @@
 		7E1000353000000000000001 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 7E1000363000000000000001 /* InfoPlist.strings */; };
 		7E1000433000000000000001 /* BLEScanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E1000423000000000000001 /* BLEScanTests.swift */; };
 		7E1000573000000000000001 /* SynologyNotifierTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E1000563000000000000001 /* SynologyNotifierTests.swift */; };
+		7E1000593000000000000001 /* UnlockGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E1000583000000000000001 /* UnlockGateTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -143,6 +144,7 @@
 		7E10002F3000000000000001 /* NotificationMenuControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationMenuControllerTests.swift; sourceTree = "<group>"; };
 		7E1000313000000000000001 /* NotificationMenuController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationMenuController.swift; sourceTree = "<group>"; };
 		7E1000563000000000000001 /* SynologyNotifierTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SynologyNotifierTests.swift; sourceTree = "<group>"; };
+		7E1000583000000000000001 /* UnlockGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnlockGateTests.swift; sourceTree = "<group>"; };
 		7E1000343000000000000001 /* LocalizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizationTests.swift; sourceTree = "<group>"; };
 		7E1000373000000000000001 /* Base */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = Base; path = Base.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		7E1000383000000000000001 /* da */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = da; path = da.lproj/InfoPlist.strings; sourceTree = "<group>"; };
@@ -291,6 +293,7 @@
 				7E1000563000000000000001 /* SynologyNotifierTests.swift */,
 				7E1000113000000000000001 /* NotificationSettingsTests.swift */,
 				7E1000123000000000000001 /* TestDoubles.swift */,
+				7E1000583000000000000001 /* UnlockGateTests.swift */,
 			);
 			path = BLEUnlockTests;
 			sourceTree = "<group>";
@@ -518,6 +521,7 @@ fi";
 				7E1000573000000000000001 /* SynologyNotifierTests.swift in Sources */,
 				7E1000013000000000000001 /* NotificationSettingsTests.swift in Sources */,
 				7E1000023000000000000001 /* TestDoubles.swift in Sources */,
+				7E1000593000000000000001 /* UnlockGateTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

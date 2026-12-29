@@ -21,6 +21,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVa
     let prefs = UserDefaults.standard
     var displaySleep = false
     var systemSleep = false
+    var presenceInvalidatedBySleep = false
     var connected = false
     var userNotification: NSUserNotification?
     var nowPlayingWasPlaying = false
@@ -254,14 +255,24 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVa
         }
     }
 
+    func canWakeDisplayOnPresence() -> Bool {
+        guard displaySleep else { return false }
+        guard !systemSleep else { return false }
+        guard prefs.bool(forKey: "wakeOnProximity") else { return false }
+        guard !presenceInvalidatedBySleep else { return false }
+        return true
+    }
+
     func updatePresence(presence: Bool, reason: String) {
         if presence {
+            let shouldWakeDisplay = canWakeDisplayOnPresence()
+            presenceInvalidatedBySleep = false
             if ble.unlockRSSI != ble.UNLOCK_DISABLED {
                 if let un = userNotification {
                     NSUserNotificationCenter.default.removeDeliveredNotification(un)
                     userNotification = nil
                 }
-                if displaySleep && !systemSleep && prefs.bool(forKey: "wakeOnProximity") {
+                if shouldWakeDisplay {
                     print("Waking display")
                     wakeDisplay()
                     wakeTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true, block: { _ in
@@ -278,7 +289,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVa
                 notifyUser(reason)
                 dispatchEvent(reason)
             }
-            manualLock = false
         }
     }
 
@@ -315,12 +325,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVa
         return false
     }
     
+    func canUnlockScreen() -> Bool {
+        guard !manualLock else { return false }
+        guard ble.presence else { return false }
+        guard ble.unlockRSSI != ble.UNLOCK_DISABLED else { return false }
+        guard !systemSleep else { return false }
+        guard !displaySleep else { return false }
+        return true
+    }
+
     func tryUnlockScreen() {
-        guard !manualLock else { return }
-        guard ble.presence else { return }
-        guard ble.unlockRSSI != ble.UNLOCK_DISABLED else { return }
-        guard !systemSleep else { return }
-        guard !displaySleep else { return }
+        guard canUnlockScreen() else { return }
 
         if inScreensaver {
             // In screensaver, make sure Login panel is displayed
@@ -333,6 +348,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVa
         guard !self.prefs.bool(forKey: "wakeWithoutUnlocking") else { return }
 
         Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false, block: { _ in
+            guard self.canUnlockScreen() else { return }
             guard self.isScreenLocked() else { return }
             guard let password = self.fetchPassword(warn: true) else { return }
             
@@ -356,6 +372,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVa
     @objc func onDisplaySleep() {
         print("display sleep")
         displaySleep = true
+        presenceInvalidatedBySleep = ble.presence
+        ble.invalidatePresence(reason: "display sleep")
     }
 
     @objc func onSystemWake() {
@@ -371,6 +389,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVa
     @objc func onSystemSleep() {
         print("system sleep")
         systemSleep = true
+        presenceInvalidatedBySleep = ble.presence
+        ble.invalidatePresence(reason: "system sleep")
         // Set activation policy to regular, so the CBCentralManager can scan for peripherals
         // when the Bluetooth will become on again.
         // This enables Dock icon but the screen is off anyway.
