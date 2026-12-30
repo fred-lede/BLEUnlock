@@ -108,6 +108,10 @@ final class SynologyNotifier: SynologySending {
                     completion(.failure(.httpStatus(response.statusCode)))
                     return
                 }
+                guard data.count <= HTTPResponseLimit.maxBodyBytes else {
+                    completion(.failure(.invalidResponse))
+                    return
+                }
                 guard let decoded = try? JSONDecoder().decode(SynologySuccessResponse.self, from: data) else {
                     completion(.failure(.invalidResponse))
                     return
@@ -156,6 +160,10 @@ final class SynologyNotifier: SynologySending {
                             completion(.failure(.httpStatus(response.statusCode)))
                             return
                         }
+                        guard data.count <= HTTPResponseLimit.maxBodyBytes else {
+                            completion(.failure(.uploadFailed))
+                            return
+                        }
                         guard let decoded = try? JSONDecoder().decode(SynologySuccessResponse.self, from: data),
                               decoded.success,
                               decoded.data?.post_id != nil else {
@@ -176,6 +184,10 @@ final class SynologyNotifier: SynologySending {
                             case .success(let (data, response)):
                                 guard (200..<300).contains(response.statusCode) else {
                                     completion(.failure(.httpStatus(response.statusCode)))
+                                    return
+                                }
+                                guard data.count <= HTTPResponseLimit.maxBodyBytes else {
+                                    completion(.failure(.postFailed))
                                     return
                                 }
                                 guard let decoded = try? JSONDecoder().decode(SynologySuccessResponse.self, from: data),
@@ -227,6 +239,10 @@ final class SynologyNotifier: SynologySending {
             case .success(let (data, response)):
                 guard (200..<300).contains(response.statusCode) else {
                     completion(.failure(.httpStatus(response.statusCode)))
+                    return
+                }
+                guard data.count <= HTTPResponseLimit.maxBodyBytes else {
+                    completion(.failure(.loginFailed))
                     return
                 }
                 guard let decoded = try? JSONDecoder().decode(SynologyLoginResponse.self, from: data),

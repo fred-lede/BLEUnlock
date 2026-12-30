@@ -396,4 +396,117 @@ final class SynologyNotifierTests: XCTestCase {
         wait(for: [done], timeout: 1)
         XCTAssertTrue(transport.requests.isEmpty)
     }
+
+    // MARK: - Response size limit
+
+    private func oversizedBody(prefix: String, suffix: String = "\"}") -> Data {
+        // A body over the cap, padded inside a string value so prefix+suffix
+        // stays decodable JSON: without the size guard these would decode to
+        // success and the flow would continue.
+        var body = Data(prefix.utf8)
+        body.append(Data(repeating: 0x61, count: HTTPResponseLimit.maxBodyBytes))
+        body.append(Data(suffix.utf8))
+        XCTAssertGreaterThan(body.count, HTTPResponseLimit.maxBodyBytes)
+        return body
+    }
+
+    func testSendTextOversizedResponseRejectedBeforeDecoding() {
+        transport.results = [.success((oversizedBody(prefix: #"{"success":true,"pad":""#), response()))]
+        let done = expectation(description: "completion")
+
+        notifier.sendText(credentials: credentials, text: "x") { result in
+            defer { done.fulfill() }
+            guard case .failure(let error) = result else {
+                return XCTFail("Expected failure")
+            }
+            XCTAssertEqual(error, .invalidResponse)
+            self.assertSanitized(error)
+        }
+
+        wait(for: [done], timeout: 1)
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
+    func testSendPhotoOversizedLoginResponseRejectedBeforeDecoding() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let photoURL = directory.appendingPathComponent("capture.jpg")
+        try Data([0xFF, 0xD8, 0xFF, 0xD9]).write(to: photoURL)
+
+        transport.results = [
+            .success((oversizedBody(prefix: #"{"success":true,"data":{"sid":"s","pad":""#,
+                                    suffix: "\"}}"), response()))
+        ]
+        let done = expectation(description: "completion")
+
+        notifier.sendPhoto(credentials: credentials, photoURL: photoURL, caption: "x") { result in
+            defer { done.fulfill() }
+            guard case .failure(let error) = result else {
+                return XCTFail("Expected failure")
+            }
+            XCTAssertEqual(error, .loginFailed)
+            self.assertSanitized(error)
+        }
+
+        wait(for: [done], timeout: 1)
+        XCTAssertEqual(transport.requests.count, 1)
+    }
+
+    func testSendPhotoOversizedUploadResponseRejectedBeforeDecoding() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let photoURL = directory.appendingPathComponent("capture.jpg")
+        try Data([0xFF, 0xD8, 0xFF, 0xD9]).write(to: photoURL)
+
+        transport.results = [
+            .success((Data(#"{"success":true,"data":{"sid":"sid-SECRET","synotoken":"token-SECRET"}}"#.utf8), response())),
+            .success((oversizedBody(prefix: #"{"success":true,"data":{"post_id":1,"pad":""#,
+                                    suffix: "\"}}"), response()))
+        ]
+        let done = expectation(description: "completion")
+
+        notifier.sendPhoto(credentials: credentials, photoURL: photoURL, caption: "x") { result in
+            defer { done.fulfill() }
+            guard case .failure(let error) = result else {
+                return XCTFail("Expected failure")
+            }
+            XCTAssertEqual(error, .uploadFailed)
+            self.assertSanitized(error)
+        }
+
+        wait(for: [done], timeout: 1)
+        XCTAssertEqual(transport.requests.count, 2)
+    }
+
+    func testSendPhotoOversizedPostResponseRejectedBeforeDecoding() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let photoURL = directory.appendingPathComponent("capture.jpg")
+        try Data([0xFF, 0xD8, 0xFF, 0xD9]).write(to: photoURL)
+
+        transport.results = [
+            .success((Data(#"{"success":true,"data":{"sid":"sid-SECRET","synotoken":"token-SECRET"}}"#.utf8), response())),
+            .success((Data(#"{"success":true,"data":{"post_id":25769803789,"file_props":{"name":"capture.jpg"}}}"#.utf8), response())),
+            .success((oversizedBody(prefix: #"{"success":true,"pad":""#), response()))
+        ]
+        let done = expectation(description: "completion")
+
+        notifier.sendPhoto(credentials: credentials, photoURL: photoURL, caption: "x") { result in
+            defer { done.fulfill() }
+            guard case .failure(let error) = result else {
+                return XCTFail("Expected failure")
+            }
+            XCTAssertEqual(error, .postFailed)
+            self.assertSanitized(error)
+        }
+
+        wait(for: [done], timeout: 1)
+        XCTAssertEqual(transport.requests.count, 3)
+    }
 }

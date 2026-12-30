@@ -226,4 +226,31 @@ final class NotificationSettingsTests: XCTestCase {
         try settings.saveTelegramCredentials(replacementToken: "t", chatID: "c")
         XCTAssertTrue(try settings.isConfigured(.telegram))
     }
+
+    func testBlankOrNilTelegramChatIDPreservesStoredChatID() throws {
+        let settings = makeSettings()
+        try settings.saveTelegramCredentials(replacementToken: "token", chatID: "stored-chat")
+
+        // A blank field keeps the stored chat ID, mirroring the token behavior.
+        try settings.saveTelegramCredentials(replacementToken: nil, chatID: "   ")
+        XCTAssertEqual(try settings.telegramCredentials()?.chatID, "stored-chat")
+
+        try settings.saveTelegramCredentials(replacementToken: "token", chatID: nil)
+        XCTAssertEqual(try settings.telegramCredentials()?.chatID, "stored-chat")
+
+        // An entered value is trimmed and replaces the stored one.
+        try settings.saveTelegramCredentials(replacementToken: "token", chatID: " new-chat ")
+        XCTAssertEqual(try settings.telegramCredentials()?.chatID, "new-chat")
+    }
+
+    func testHasStoredTelegramChatIDExposesFlagOnly() throws {
+        let settings = makeSettings()
+        XCTAssertFalse(try settings.hasStoredTelegramChatID())
+
+        try settings.saveTelegramCredentials(replacementToken: "token", chatID: "stored-chat")
+        XCTAssertTrue(try settings.hasStoredTelegramChatID())
+
+        telegramSecrets.values["chatID"] = ""
+        XCTAssertFalse(try settings.hasStoredTelegramChatID())
+    }
 }

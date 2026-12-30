@@ -96,8 +96,11 @@ final class NotificationSettings {
         }
     }
 
-    func existingTelegramChatID() throws -> String? {
-        return try telegramSecrets.string(for: Key.telegramChatID)
+    // The chat ID is never returned for prefill — only whether one is stored,
+    // mirroring the webhook URL handling below.
+    func hasStoredTelegramChatID() throws -> Bool {
+        let chatID = try telegramSecrets.string(for: Key.telegramChatID)
+        return chatID.map { !$0.isEmpty } ?? false
     }
 
     // The webhook URL carries an access token, so it is never returned for
@@ -118,14 +121,16 @@ final class NotificationSettings {
         return TelegramCredentials(token: token, chatID: chatID)
     }
 
-    func saveTelegramCredentials(replacementToken: String?, chatID: String) throws {
+    func saveTelegramCredentials(replacementToken: String?, chatID: String?) throws {
         let replacement = replacementToken?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         if let replacement = replacement, !replacement.isEmpty {
             try telegramSecrets.set(replacement, for: Key.telegramToken)
         }
-        try telegramSecrets.set(chatID.trimmingCharacters(in: .whitespacesAndNewlines),
-                                for: Key.telegramChatID)
+        if let chatID = chatID?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !chatID.isEmpty {
+            try telegramSecrets.set(chatID, for: Key.telegramChatID)
+        }
     }
 
     func synologyCredentials() throws -> SynologyCredentials? {

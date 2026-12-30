@@ -3,7 +3,7 @@ import Foundation
 
 protocol NotificationDialogPresenting {
     func requestTelegramCredentials(hasStoredToken: Bool,
-                                    existingChatID: String?,
+                                    hasStoredChatID: Bool,
                                     completion: (TelegramCredentialInput?) -> Void)
     func requestSynologyCredentials(hasStoredPassword: Bool,
                                     hasStoredWebhookURL: Bool,
@@ -15,7 +15,8 @@ protocol NotificationDialogPresenting {
 
 struct TelegramCredentialInput {
     let replacementToken: String?
-    let chatID: String
+    // nil when the field is left blank: keep the stored chat ID
+    let chatID: String?
 }
 
 struct SynologyCredentialInput {
@@ -230,9 +231,9 @@ final class NotificationMenuController: NSObject, NSMenuDelegate {
             return
         }
 
-        let existingChatID = try? settings.existingTelegramChatID()
+        let hasStoredChatID = (try? settings.hasStoredTelegramChatID()) ?? false
         dialogs.requestTelegramCredentials(hasStoredToken: configured,
-                                           existingChatID: existingChatID) { input in
+                                           hasStoredChatID: hasStoredChatID) { input in
             guard let input = input else { return }
             do {
                 try self.settings.saveTelegramCredentials(replacementToken: input.replacementToken,
@@ -322,7 +323,7 @@ final class NotificationMenuController: NSObject, NSMenuDelegate {
 
 final class AppKitNotificationDialogPresenter: NotificationDialogPresenting {
     func requestTelegramCredentials(hasStoredToken: Bool,
-                                    existingChatID: String?,
+                                    hasStoredChatID: Bool,
                                     completion: (TelegramCredentialInput?) -> Void) {
         precondition(Thread.isMainThread)
 
@@ -345,8 +346,13 @@ final class AppKitNotificationDialogPresenter: NotificationDialogPresenting {
             : t("telegram_bot_token")
 
         let chatIDLabel = NSTextField(labelWithString: t("telegram_chat_id"))
-        let chatIDField = NSTextField()
-        chatIDField.stringValue = existingChatID ?? ""
+        // The chat ID is never prefilled: blank keeps the stored value; a
+        // typed value replaces it (same pattern as the webhook URL field).
+        let chatIDField = NSSecureTextField()
+        chatIDField.stringValue = ""
+        chatIDField.placeholderString = hasStoredChatID
+            ? t("notification_password_stored")
+            : t("telegram_chat_id")
 
         let stack = NSStackView(views: [explanation,
                                         privacy,
@@ -370,8 +376,9 @@ final class AppKitNotificationDialogPresenter: NotificationDialogPresenting {
         }
 
         let token = tokenField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let chatID = chatIDField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         completion(.init(replacementToken: token.isEmpty ? nil : token,
-                         chatID: chatIDField.stringValue))
+                         chatID: chatID.isEmpty ? nil : chatID))
     }
 
     func requestSynologyCredentials(hasStoredPassword: Bool,

@@ -282,6 +282,50 @@ final class TelegramNotifierTests: XCTestCase {
         wait(for: [done], timeout: 1)
     }
 
+    func testOversizedResponseBodyIsRejectedBeforeDecoding() {
+        // Valid JSON over the cap must still be refused: without the size
+        // guard this body would decode to ok:true.
+        var oversized = Data(#"{"ok":true,"description":"x"#.utf8)
+        oversized.append(Data(repeating: 0x61, count: HTTPResponseLimit.maxBodyBytes))
+        oversized.append(Data(#""}"#.utf8))
+        transport.result = .success((oversized, response(status: 200)))
+        let done = expectation(description: "completion")
+
+        notifier.sendText(credentials: .init(token: "token-SECRET", chatID: "987654"),
+                          text: "x") { result in
+            defer { done.fulfill() }
+            guard case .failure(let error) = result else {
+                return XCTFail("Expected failure")
+            }
+            XCTAssertEqual(error, .invalidResponse)
+            self.assertSanitized(error)
+        }
+
+        wait(for: [done], timeout: 1)
+    }
+
+    func testResponseBodyAtExactlyTheLimitStillDecodes() {
+        // Boundary: a body exactly at the cap decodes normally.
+        let head = Data(#"{"ok":true,"description":"pad"#.utf8)
+        var body = head
+        body.append(Data(repeating: 0x61,
+                         count: HTTPResponseLimit.maxBodyBytes - head.count - 2))
+        body.append(Data(#""}"#.utf8))
+        XCTAssertEqual(body.count, HTTPResponseLimit.maxBodyBytes)
+        transport.result = .success((body, response(status: 200)))
+        let done = expectation(description: "completion")
+
+        notifier.sendText(credentials: .init(token: "token-SECRET", chatID: "987654"),
+                          text: "x") { result in
+            guard case .success = result else {
+                return XCTFail("Expected success, got \(result)")
+            }
+            done.fulfill()
+        }
+
+        wait(for: [done], timeout: 1)
+    }
+
     private func response(status: Int) -> HTTPURLResponse {
         HTTPURLResponse(url: URL(string: "https://api.telegram.org")!,
                         statusCode: status,

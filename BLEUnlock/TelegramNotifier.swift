@@ -5,6 +5,13 @@ protocol HTTPTransport {
                  completion: @escaping (Result<(Data, HTTPURLResponse), Error>) -> Void)
 }
 
+// Telegram and Synology API responses are small JSON documents. A response
+// body larger than this is rejected before decoding, so a hostile or broken
+// endpoint cannot make the app parse unbounded data.
+enum HTTPResponseLimit {
+    static let maxBodyBytes = 1_048_576 // 1 MB
+}
+
 protocol TelegramSending {
     func sendText(credentials: TelegramCredentials,
                   text: String,
@@ -146,6 +153,10 @@ final class TelegramNotifier: TelegramSending {
             case .success(let (data, response)):
                 guard (200..<300).contains(response.statusCode) else {
                     completion(.failure(.httpStatus(response.statusCode)))
+                    return
+                }
+                guard data.count <= HTTPResponseLimit.maxBodyBytes else {
+                    completion(.failure(.invalidResponse))
                     return
                 }
                 guard let decoded = try? JSONDecoder().decode(TelegramResponse.self, from: data) else {

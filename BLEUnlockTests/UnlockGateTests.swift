@@ -42,6 +42,19 @@ final class UnlockGateTests: XCTestCase {
         XCTAssertTrue(app.displaySleep)
     }
 
+    func testDisplayWakeDoesNotStampUnlockTime() {
+        let app = AppDelegate()
+        app.unlockedAt = 12345
+
+        app.onDisplayWake()
+
+        // Display wake must not start the intrusion grace window: only a
+        // verified automatic unlock stamps unlockedAt (tryUnlockScreen), so a
+        // genuine manual unlock right after wake still alerts intruded.
+        XCTAssertEqual(app.unlockedAt, 12345)
+        XCTAssertFalse(app.displaySleep)
+    }
+
     func testAwayDoesNotClearManualLock() {
         let app = AppDelegate()
         app.ble.lockRSSI = app.ble.LOCK_DISABLED

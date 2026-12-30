@@ -369,7 +369,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVa
 
     @objc func onDisplayWake() {
         print("display wake")
-        unlockedAt = Date().timeIntervalSince1970
+        // Do not stamp unlockedAt here: only a verified automatic unlock in
+        // tryUnlockScreen starts the intrusion grace window. Stamping on every
+        // display wake would suppress the intruded alert for genuine manual
+        // unlocks made within ~10 seconds of the wake.
         displaySleep = false
         wakeTimer?.invalidate()
         wakeTimer = nil

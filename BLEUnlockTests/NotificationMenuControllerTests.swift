@@ -141,13 +141,22 @@ final class NotificationMenuControllerTests: XCTestCase {
                        .init(token: "replacement", chatID: "new-chat"))
     }
 
-    func testConfigurePassesExistingTelegramChatIDToDialog() throws {
+    func testConfigurePassesChatIDPresenceFlagToDialog() throws {
         try settings.saveTelegramCredentials(replacementToken: "token", chatID: "stored-chat")
-        dialogs.telegramInput = .init(replacementToken: nil, chatID: "stored-chat")
+        // Blank chat ID field: the stored value is kept.
+        dialogs.telegramInput = .init(replacementToken: nil, chatID: nil)
 
         controller.configure()
 
-        XCTAssertEqual(dialogs.existingChatIDs, ["stored-chat"])
+        // Only a presence flag reaches the dialog, never the stored value.
+        XCTAssertEqual(dialogs.hasStoredChatIDValues, [true])
+        XCTAssertEqual(try settings.telegramCredentials()?.chatID, "stored-chat")
+    }
+
+    func testConfigurePassesFalseChatIDPresenceFlagWhenNoneStored() {
+        controller.configure()
+
+        XCTAssertEqual(dialogs.hasStoredChatIDValues, [false])
     }
 
     func testConfigurePassesOnlyNonSecretSynologyValuesToDialog() throws {
@@ -345,7 +354,7 @@ private final class RecordingNotificationDialogPresenter: NotificationDialogPres
     var telegramInput: TelegramCredentialInput?
     var synologyInput: SynologyCredentialInput?
     private(set) var hasStoredTokenValues: [Bool] = []
-    private(set) var existingChatIDs: [String?] = []
+    private(set) var hasStoredChatIDValues: [Bool] = []
     private(set) var hasStoredWebhookURLValues: [Bool] = []
     private(set) var existingSynologyValues: [(username: String?,
                                                channelID: String?)] = []
@@ -357,11 +366,11 @@ private final class RecordingNotificationDialogPresenter: NotificationDialogPres
     var onShowResult: (() -> Void)?
 
     func requestTelegramCredentials(hasStoredToken: Bool,
-                                    existingChatID: String?,
+                                    hasStoredChatID: Bool,
                                     completion: (TelegramCredentialInput?) -> Void) {
         requestWasOnMainThread = Thread.isMainThread
         hasStoredTokenValues.append(hasStoredToken)
-        existingChatIDs.append(existingChatID)
+        hasStoredChatIDValues.append(hasStoredChatID)
         telegramRequests += 1
         completion(telegramInput)
     }
