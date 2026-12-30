@@ -186,6 +186,20 @@ Debug builds are written to `build/Debug/BLEUnlock.app`. Intermediate build data
 
 The app version and build number are managed by Xcode's `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` settings. The source `Info.plist` references those settings and is not modified during a build, so Xcode's User Script Sandboxing can remain enabled.
 
+### Releasing (notarization)
+
+The `release` script archives, exports and notarizes the app. Notarization authenticates with a notarytool keychain profile, so the app-specific password never appears in process arguments. Store the profile once — the command asks for the app-specific password interactively and keeps it in the login keychain:
+
+```
+xcrun notarytool store-credentials BLEUnlock-notary --apple-id <apple-id> --team-id 42LGPQYC7M
+```
+
+Then release by pointing `NOTARY_PROFILE` at the profile name (name only, no secret):
+
+```
+NOTARY_PROFILE=BLEUnlock-notary ./release
+```
+
 ## Funding
 
 The annual Apple Developer Program fee is funded by donations.

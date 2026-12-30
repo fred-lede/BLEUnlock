@@ -1,8 +1,28 @@
 #!/bin/bash
 set -e
+
+# Anchor the cleanup to this repository; never delete through a symlink
+# (a symlinked build dir would make rm -rf wipe the link target).
+REPO_ROOT=$(cd "$(dirname "$0")" && pwd -P)
+
+for dir in build build/Release build/Debug; do
+  if [ -L "$dir" ]; then
+    echo "error: $dir is a symlink; refusing to clean through it" >&2
+    exit 1
+  fi
+done
+
 # Clean build output before each compile
 for dir in build/Release build/Debug; do
   if [ -d "$dir" ]; then
+    resolved=$(cd "$dir" && pwd -P)
+    case "$resolved/" in
+      "$REPO_ROOT/build/"*) ;;
+      *)
+        echo "error: $dir resolves outside this repository ($resolved); refusing to clean" >&2
+        exit 1
+        ;;
+    esac
     rm -rf "${dir:?}/"*
   fi
 done

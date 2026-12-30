@@ -2,14 +2,18 @@
 
 set -o pipefail
 
-if [ ! "$PASSWORD" ]; then
-    echo set app-specific password in PASSWORD env var
-    exit 1
-fi
-
 USERNAME=takeshi.sone@gmail.com
 TEAM=42LGPQYC7M
 APPNAME=BLEUnlock
+
+# Notarization authenticates with a notarytool keychain profile; the profile
+# name (never the password) comes from the environment.
+if [ ! "$NOTARY_PROFILE" ]; then
+    echo "set NOTARY_PROFILE to a notarytool keychain profile name (name only, never a password)"
+    echo "store the profile once, interactively:"
+    echo "  xcrun notarytool store-credentials <profile> --apple-id $USERNAME --team-id $TEAM"
+    exit 1
+fi
 
 BASEDIR=$(cd $(dirname $0); pwd)
 BUILDDIR=$BASEDIR/build
@@ -30,13 +34,12 @@ notarize() {
 
     rm -f $TMPDIR/upload.zip
     ditto -c -k --keepParent $app $TMPDIR/upload.zip
-    xcrun notarytool submit --apple-id $USERNAME --password "$PASSWORD" $TMPDIR/upload.zip \
-        --team-id $TEAM 2>&1 | tee $TMPDIR/altool.log
+    xcrun notarytool submit --keychain-profile "$NOTARY_PROFILE" $TMPDIR/upload.zip \
+        2>&1 | tee $TMPDIR/altool.log
     uuid=$(awk '/ id:/ { print $2; exit }' $TMPDIR/altool.log)
     while true; do
         sleep 2
-        xcrun notarytool info $uuid --apple-id $USERNAME \
-            --password "$PASSWORD" --team-id $TEAM 2>&1 |
+        xcrun notarytool info $uuid --keychain-profile "$NOTARY_PROFILE" 2>&1 |
             tee $TMPDIR/altool.log || true
         status=$(grep status: $TMPDIR/altool.log | sed 's/^.*status: *//')
         if [ "$status" ] && [ "$status" != "In Progress" ]; then

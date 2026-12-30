@@ -6,7 +6,7 @@ protocol NotificationDialogPresenting {
                                     existingChatID: String?,
                                     completion: (TelegramCredentialInput?) -> Void)
     func requestSynologyCredentials(hasStoredPassword: Bool,
-                                    existingWebhookURL: String?,
+                                    hasStoredWebhookURL: Bool,
                                     existingUsername: String?,
                                     existingChannelID: String?,
                                     completion: (SynologyCredentialInput?) -> Void)
@@ -19,7 +19,8 @@ struct TelegramCredentialInput {
 }
 
 struct SynologyCredentialInput {
-    let webhookURL: String
+    // nil when the field is left blank: keep the stored webhook URL
+    let webhookURL: String?
     let username: String
     let password: String?
     let channelID: String
@@ -263,7 +264,7 @@ final class NotificationMenuController: NSObject, NSMenuDelegate {
 
         let existingSynology = try? settings.existingSynologyNonSecretValues()
         dialogs.requestSynologyCredentials(hasStoredPassword: configured,
-                                           existingWebhookURL: existingSynology?.webhookURL,
+                                           hasStoredWebhookURL: existingSynology?.hasWebhookURL ?? false,
                                            existingUsername: existingSynology?.username,
                                            existingChannelID: existingSynology?.channelID) { input in
             guard let input = input else { return }
@@ -374,7 +375,7 @@ final class AppKitNotificationDialogPresenter: NotificationDialogPresenting {
     }
 
     func requestSynologyCredentials(hasStoredPassword: Bool,
-                                    existingWebhookURL: String?,
+                                    hasStoredWebhookURL: Bool,
                                     existingUsername: String?,
                                     existingChannelID: String?,
                                     completion: (SynologyCredentialInput?) -> Void) {
@@ -392,8 +393,13 @@ final class AppKitNotificationDialogPresenter: NotificationDialogPresenting {
         privacy.preferredMaxLayoutWidth = 360
 
         let urlLabel = NSTextField(labelWithString: t("synology_webhook_url"))
-        let urlField = NSTextField()
-        urlField.stringValue = existingWebhookURL ?? ""
+        // The webhook URL embeds an access token: never prefill it. Blank
+        // keeps the stored URL; a typed value replaces it.
+        let urlField = NSSecureTextField()
+        urlField.stringValue = ""
+        urlField.placeholderString = hasStoredWebhookURL
+            ? t("notification_password_stored")
+            : t("synology_webhook_url")
         let usernameLabel = NSTextField(labelWithString: t("synology_username"))
         let usernameField = NSTextField()
         usernameField.stringValue = existingUsername ?? ""
@@ -422,7 +428,8 @@ final class AppKitNotificationDialogPresenter: NotificationDialogPresenting {
         stack.spacing = 8
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
         stack.frame = NSRect(x: 0, y: 0, width: 360, height: 330)
-        for field in [urlField, usernameField, passwordField, channelIDField] {
+        let fields: [NSTextField] = [urlField, usernameField, passwordField, channelIDField]
+        for field in fields {
             field.widthAnchor.constraint(equalToConstant: 360).isActive = true
         }
         alert.accessoryView = stack
@@ -434,7 +441,8 @@ final class AppKitNotificationDialogPresenter: NotificationDialogPresenting {
         }
 
         let password = passwordField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        completion(.init(webhookURL: urlField.stringValue,
+        let webhookURL = urlField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        completion(.init(webhookURL: webhookURL.isEmpty ? nil : webhookURL,
                          username: usernameField.stringValue,
                          password: password.isEmpty ? nil : password,
                          channelID: channelIDField.stringValue))

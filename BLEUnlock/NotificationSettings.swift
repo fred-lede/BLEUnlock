@@ -100,13 +100,16 @@ final class NotificationSettings {
         return try telegramSecrets.string(for: Key.telegramChatID)
     }
 
-    func existingSynologyNonSecretValues() throws -> (webhookURL: String?,
+    // The webhook URL carries an access token, so it is never returned for
+    // prefill — only whether one is stored, alongside the genuinely
+    // non-secret username and channel ID.
+    func existingSynologyNonSecretValues() throws -> (hasWebhookURL: Bool,
                                                       username: String?,
-                                                      channelID: String?)? {
+                                                      channelID: String?) {
         let webhookURL = try synologySecrets.string(for: Key.synologyWebhookURL)
         let username = try synologySecrets.string(for: Key.synologyUsername)
         let channelID = try synologySecrets.string(for: Key.synologyChannelID)
-        return (webhookURL, username, channelID)
+        return (webhookURL.map { !$0.isEmpty } ?? false, username, channelID)
     }
 
     func telegramCredentials() throws -> TelegramCredentials? {
@@ -140,12 +143,14 @@ final class NotificationSettings {
                                    channelID: channelID)
     }
 
-    func saveSynologyCredentials(webhookURL: String,
+    func saveSynologyCredentials(webhookURL: String?,
                                  username: String,
                                  password: String?,
                                  channelID: String) throws {
-        try synologySecrets.set(webhookURL.trimmingCharacters(in: .whitespacesAndNewlines),
-                                for: Key.synologyWebhookURL)
+        if let webhookURL = webhookURL?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !webhookURL.isEmpty {
+            try synologySecrets.set(webhookURL, for: Key.synologyWebhookURL)
+        }
         try synologySecrets.set(username.trimmingCharacters(in: .whitespacesAndNewlines),
                                 for: Key.synologyUsername)
         if let password = password?.trimmingCharacters(in: .whitespacesAndNewlines),

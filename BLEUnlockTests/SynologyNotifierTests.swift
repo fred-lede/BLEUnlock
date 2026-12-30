@@ -110,6 +110,26 @@ final class SynologyNotifierTests: XCTestCase {
         wait(for: [done], timeout: 1)
     }
 
+    func testSendTextRejectsCleartextHTTPWebhookWithoutRequests() {
+        let credentials = SynologyCredentials(webhookURL: "http://nas.local:5001/webapi/entry.cgi?api=SYNO.Chat.External&method=incoming&version=2&token=webhook-SECRET",
+                                              username: "user-SECRET",
+                                              password: "password-SECRET",
+                                              channelID: "42")
+        let done = expectation(description: "completion")
+
+        notifier.sendText(credentials: credentials, text: "x") { result in
+            defer { done.fulfill() }
+            guard case .failure(let error) = result else {
+                return XCTFail("Expected failure")
+            }
+            XCTAssertEqual(error, .invalidRequest)
+            self.assertSanitized(error)
+        }
+
+        wait(for: [done], timeout: 1)
+        XCTAssertTrue(transport.requests.isEmpty)
+    }
+
     // MARK: - Photo (SYNO.Chat.Post flow)
 
     func testSendPhotoPerformsLoginUploadThenPostWithSanitizedSecrets() throws {
@@ -329,6 +349,32 @@ final class SynologyNotifierTests: XCTestCase {
                 return XCTFail("Expected failure")
             }
             XCTAssertEqual(error, .invalidRequest)
+        }
+
+        wait(for: [done], timeout: 1)
+        XCTAssertTrue(transport.requests.isEmpty)
+    }
+
+    func testSendPhotoRejectsCleartextHTTPWebhookWithoutRequests() throws {
+        let credentials = SynologyCredentials(webhookURL: "http://nas.local:5001/webapi/entry.cgi?api=SYNO.Chat.External&method=incoming&version=2&token=webhook-SECRET",
+                                              username: "user-SECRET",
+                                              password: "password-SECRET",
+                                              channelID: "42")
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let photoURL = directory.appendingPathComponent("capture.jpg")
+        try Data([0xFF, 0xD8, 0xFF, 0xD9]).write(to: photoURL)
+        let done = expectation(description: "completion")
+
+        notifier.sendPhoto(credentials: credentials, photoURL: photoURL, caption: "x") { result in
+            defer { done.fulfill() }
+            guard case .failure(let error) = result else {
+                return XCTFail("Expected failure")
+            }
+            XCTAssertEqual(error, .invalidRequest)
+            self.assertSanitized(error)
         }
 
         wait(for: [done], timeout: 1)

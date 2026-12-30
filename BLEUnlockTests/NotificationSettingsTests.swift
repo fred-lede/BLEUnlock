@@ -172,6 +172,42 @@ final class NotificationSettingsTests: XCTestCase {
         XCTAssertEqual(credentials?.channelID, "2")
     }
 
+    func testBlankOrNilSynologyWebhookPreservesStoredWebhook() throws {
+        let settings = makeSettings()
+        try settings.saveSynologyCredentials(webhookURL: "https://stored.local",
+                                             username: "admin",
+                                             password: "secret",
+                                             channelID: "1")
+        try settings.saveSynologyCredentials(webhookURL: "   ",
+                                             username: "admin",
+                                             password: "secret",
+                                             channelID: "2")
+        try settings.saveSynologyCredentials(webhookURL: nil,
+                                             username: "admin",
+                                             password: "secret",
+                                             channelID: "3")
+
+        let credentials = try settings.synologyCredentials()
+        XCTAssertEqual(credentials?.webhookURL, "https://stored.local")
+        XCTAssertEqual(credentials?.channelID, "3")
+    }
+
+    func testExistingSynologyNonSecretValuesExposeNoWebhookURL() throws {
+        let settings = makeSettings()
+        let empty = try settings.existingSynologyNonSecretValues()
+        XCTAssertFalse(empty.hasWebhookURL)
+
+        try settings.saveSynologyCredentials(webhookURL: "https://nas.local/webhook?token=w",
+                                             username: "admin",
+                                             password: "secret",
+                                             channelID: "42")
+
+        let nonSecret = try settings.existingSynologyNonSecretValues()
+        XCTAssertTrue(nonSecret.hasWebhookURL)
+        XCTAssertEqual(nonSecret.username, "admin")
+        XCTAssertEqual(nonSecret.channelID, "42")
+    }
+
     func testSynologyIsConfiguredOnlyWhenAllCredentialsPresent() throws {
         let settings = makeSettings()
         XCTAssertFalse(try settings.isConfigured(.synologyChat))

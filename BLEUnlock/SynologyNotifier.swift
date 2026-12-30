@@ -86,7 +86,10 @@ final class SynologyNotifier: SynologySending {
     func sendText(credentials: SynologyCredentials,
                   text: String,
                   completion: @escaping (Result<Void, SynologyError>) -> Void) {
-        guard let url = URL(string: credentials.webhookURL) else {
+        // Credentials travel in the webhook URL's token query item: refuse
+        // cleartext http before any request is sent.
+        guard let url = URL(string: credentials.webhookURL),
+              url.scheme?.lowercased() == "https" else {
             completion(.failure(.invalidRequest))
             return
         }
@@ -300,8 +303,11 @@ final class SynologyNotifier: SynologySending {
     }
 
     private func baseURL(from webhookURL: String) -> URL? {
+        // Login/upload/post carry the account password and session token:
+        // only https bases are allowed, so http is rejected here.
         guard let url = URL(string: webhookURL),
               let scheme = url.scheme,
+              scheme.lowercased() == "https",
               let host = url.host else { return nil }
         var components = URLComponents()
         components.scheme = scheme

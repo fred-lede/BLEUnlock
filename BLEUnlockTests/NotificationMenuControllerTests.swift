@@ -150,13 +150,13 @@ final class NotificationMenuControllerTests: XCTestCase {
         XCTAssertEqual(dialogs.existingChatIDs, ["stored-chat"])
     }
 
-    func testConfigurePassesExistingSynologyNonSecretValuesToDialog() throws {
+    func testConfigurePassesOnlyNonSecretSynologyValuesToDialog() throws {
         try settings.saveSynologyCredentials(webhookURL: "https://nas.local",
                                               username: "user",
                                               password: "secret",
                                               channelID: "42")
         controller.selectChannel(controller.channelItems[.synologyChat]!)
-        dialogs.synologyInput = .init(webhookURL: "https://nas.local",
+        dialogs.synologyInput = .init(webhookURL: nil,
                                       username: "user",
                                       password: nil,
                                       channelID: "42")
@@ -164,9 +164,42 @@ final class NotificationMenuControllerTests: XCTestCase {
         controller.configure()
 
         XCTAssertEqual(dialogs.existingSynologyValues.count, 1)
-        XCTAssertEqual(dialogs.existingSynologyValues[0].webhookURL, "https://nas.local")
+        XCTAssertEqual(dialogs.hasStoredWebhookURLValues, [true])
         XCTAssertEqual(dialogs.existingSynologyValues[0].username, "user")
         XCTAssertEqual(dialogs.existingSynologyValues[0].channelID, "42")
+    }
+
+    func testConfigureLeavesStoredSynologyWebhookWhenFieldIsBlank() throws {
+        try settings.saveSynologyCredentials(webhookURL: "https://stored.local/webhook",
+                                              username: "user",
+                                              password: "secret",
+                                              channelID: "42")
+        controller.selectChannel(controller.channelItems[.synologyChat]!)
+        dialogs.synologyInput = .init(webhookURL: nil,
+                                      username: "user",
+                                      password: nil,
+                                      channelID: "42")
+
+        controller.configure()
+
+        XCTAssertEqual(try settings.synologyCredentials()?.webhookURL,
+                       "https://stored.local/webhook")
+    }
+
+    func testConfigureReplacesSynologyWebhookWhenNewValueIsEntered() throws {
+        try settings.saveSynologyCredentials(webhookURL: "https://old.local",
+                                              username: "user",
+                                              password: "secret",
+                                              channelID: "42")
+        controller.selectChannel(controller.channelItems[.synologyChat]!)
+        dialogs.synologyInput = .init(webhookURL: " https://new.local ",
+                                      username: "user",
+                                      password: nil,
+                                      channelID: "42")
+
+        controller.configure()
+
+        XCTAssertEqual(try settings.synologyCredentials()?.webhookURL, "https://new.local")
     }
 
     func testConfigureRoutesToSynologyDialogWhenSynologySelected() throws {
@@ -313,9 +346,9 @@ private final class RecordingNotificationDialogPresenter: NotificationDialogPres
     var synologyInput: SynologyCredentialInput?
     private(set) var hasStoredTokenValues: [Bool] = []
     private(set) var existingChatIDs: [String?] = []
-    private(set) var existingSynologyValues: [(webhookURL: String?,
-                                              username: String?,
-                                              channelID: String?)] = []
+    private(set) var hasStoredWebhookURLValues: [Bool] = []
+    private(set) var existingSynologyValues: [(username: String?,
+                                               channelID: String?)] = []
     private(set) var telegramRequests = 0
     private(set) var synologyRequests = 0
     private(set) var results: [PresentedResult] = []
@@ -334,13 +367,14 @@ private final class RecordingNotificationDialogPresenter: NotificationDialogPres
     }
 
     func requestSynologyCredentials(hasStoredPassword: Bool,
-                                    existingWebhookURL: String?,
+                                    hasStoredWebhookURL: Bool,
                                     existingUsername: String?,
                                     existingChannelID: String?,
                                     completion: (SynologyCredentialInput?) -> Void) {
         requestWasOnMainThread = Thread.isMainThread
         synologyRequests += 1
-        existingSynologyValues.append((existingWebhookURL, existingUsername, existingChannelID))
+        hasStoredWebhookURLValues.append(hasStoredWebhookURL)
+        existingSynologyValues.append((existingUsername, existingChannelID))
         completion(synologyInput)
     }
 

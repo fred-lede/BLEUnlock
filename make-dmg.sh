@@ -5,6 +5,14 @@ NAME="BLEUnlock"
 VERSION=$(rg -o 'MARKETING_VERSION = [^;]+' BLEUnlock.xcodeproj/project.pbxproj | head -1 | sed 's/[^0-9.]//g')
 DIST="dist"
 
+# Refuse to clean through symlinked dist paths (same hazard as build.sh)
+for p in "$DIST" "$DIST/dmg-staging"; do
+  if [ -L "$p" ]; then
+    echo "error: $p is a symlink; refusing to clean through it" >&2
+    exit 1
+  fi
+done
+
 # Build (clean + ad-hoc re-sign)
 bash build.sh -scheme BLEUnlock -configuration Release -destination 'platform=macOS' build
 
