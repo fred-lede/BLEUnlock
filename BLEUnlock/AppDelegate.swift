@@ -28,6 +28,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVa
     var aboutBox: AboutBox? = nil
     var wakeTimer: Timer?
     var manualLock = false
+    // Set when a trusted local source observes the screen locked this session:
+    // app-initiated lock (lockNow, away lock), screensaver start, the
+    // lock-state poll, or the pre-unlock check in tryUnlockScreen. Gates the
+    // unauthenticated "com.apple.screenIsUnlocked" distributed notification.
+    var sawScreenLock = false
     var unlockedAt = 0.0
     var inScreensaver = false
     var lastRSSI: Int? = nil
@@ -285,6 +290,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVa
         } else {
             if (!isScreenLocked() && ble.lockRSSI != ble.LOCK_DISABLED) {
                 pauseNowPlaying()
+                sawScreenLock = true
                 lockOrSaveScreen()
                 notifyUser(reason)
                 dispatchEvent(reason)
@@ -350,6 +356,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVa
         Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false, block: { _ in
             guard self.canUnlockScreen() else { return }
             guard self.isScreenLocked() else { return }
+            self.sawScreenLock = true
             guard let password = self.fetchPassword(warn: true) else { return }
             
             print("Entering password")
@@ -398,6 +405,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVa
     }
 
     @objc func onUnlock() {
+        // "com.apple.screenIsUnlocked" arrives through the unauthenticated
+        // DistributedNotificationCenter: any local process can post it. Trust
+        // it only if a local source observed the screen locked this session;
+        // otherwise ignore it without changing any security state.
+        guard sawScreenLock else {
+            print("Ignoring unverified screen unlock notification")
+            return
+        }
+        sawScreenLock = false
         Timer.scheduledTimer(withTimeInterval: 2, repeats: false, block: { _ in
             print("onUnlock")
             if Date().timeIntervalSince1970 >= self.unlockedAt + 10 {
@@ -416,6 +432,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVa
     @objc func onScreensaverStart() {
         print("screensaver start")
         inScreensaver = true
+        sawScreenLock = true
     }
 
     @objc func onScreensaverStop() {
@@ -620,6 +637,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVa
     @objc func lockNow() {
         guard !isScreenLocked() else { return }
         manualLock = true
+        sawScreenLock = true
         pauseNowPlaying()
         lockOrSaveScreen()
     }
@@ -786,6 +804,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVa
         dnc.addObserver(self, selector: #selector(onUnlock), name: NSNotification.Name(rawValue: "com.apple.screenIsUnlocked"), object: nil)
         dnc.addObserver(self, selector: #selector(onScreensaverStart), name: NSNotification.Name(rawValue: "com.apple.screensaver.didstart"), object: nil)
         dnc.addObserver(self, selector: #selector(onScreensaverStop), name: NSNotification.Name(rawValue: "com.apple.screensaver.didstop"), object: nil)
+
+        // Poll the session lock state from a trusted local source so the
+        // unauthenticated screenIsUnlocked notification can be verified
+        // against an actually observed lock, including locks initiated
+        // outside this app (hot corner, menu bar, idle timeout).
+        let lockPoll = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true, block: { _ in
+            if self.isScreenLocked() {
+                self.sawScreenLock = true
+            }
+        })
+        RunLoop.main.add(lockPoll, forMode: .common)
 
         if ble.unlockRSSI != ble.UNLOCK_DISABLED && !prefs.bool(forKey: "wakeWithoutUnlocking") && fetchPassword() == nil {
             askPassword()

@@ -151,6 +151,13 @@ If your non-Apple device changes its MAC address over time, unfortunately BLEUnl
 
 To check if the MAC address is resolved correctly, compare the MAC address displayed in the *Device* scan list of BLEUnlock with the one that is displayed on your device.
 
+## Security model and limitations
+
+BLEUnlock decides whether to unlock based solely on BLE proximity: the monitored device's UUID and its RSSI (signal strength). This is not cryptographic authentication — BLE advertisements contain no secret that BLEUnlock can verify.
+
+- A relay attacker can forward the trusted device's advertisements and present a strong RSSI, which BLEUnlock may accept as "device is nearby" and unlock accordingly.
+- If you may face such relay attacks, do not rely on automatic unlock alone. Use *Wake without Unlocking*, your Mac's built-in Apple Watch unlock, or simply enter your password.
+
 ## Run script on lock/unlock
 
 On locking and unlocking, BLEUnlock runs a script located here:

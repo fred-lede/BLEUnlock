@@ -56,9 +56,21 @@ final class UnlockGateTests: XCTestCase {
         let app = AppDelegate()
         app.ble.unlockRSSI = app.ble.UNLOCK_DISABLED
         app.manualLock = true
+        // A trusted local source (lockNow, the lock-state poll, ...) observed
+        // the screen locked earlier this session, so the notification is
+        // verified.
+        app.sawScreenLock = true
+        // Keep the scheduled checkUpdate from hitting the network in tests.
+        let originalLastUpdateCheck = UserDefaults.standard.double(forKey: "lastUpdateCheck")
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastUpdateCheck")
+        addTeardownBlock {
+            UserDefaults.standard.set(originalLastUpdateCheck, forKey: "lastUpdateCheck")
+        }
 
         app.onUnlock()
         XCTAssertFalse(app.manualLock)
+        // The verified transition consumes the locked-state observation.
+        XCTAssertFalse(app.sawScreenLock)
 
         // Let onUnlock's scheduled timers fire inside this test.
         let drained = expectation(description: "scheduled timers fired")
@@ -66,6 +78,37 @@ final class UnlockGateTests: XCTestCase {
             drained.fulfill()
         }
         wait(for: [drained], timeout: 5)
+    }
+
+    func testForgedUnlockWithoutObservedLockDoesNotClearManualLock() {
+        let app = AppDelegate()
+        app.ble.unlockRSSI = app.ble.UNLOCK_DISABLED
+        app.manualLock = true
+
+        // Simulate an unauthenticated "com.apple.screenIsUnlocked" post from
+        // another local process: no trusted locked-state observation this
+        // session, so the notification must be ignored entirely.
+        app.onUnlock()
+
+        XCTAssertTrue(app.manualLock)
+        XCTAssertFalse(app.sawScreenLock)
+        // The forged notification must not arm the unlock path either: the
+        // manual lock still blocks automatic unlocking.
+        XCTAssertFalse(app.canUnlockScreen())
+    }
+
+    func testTrustedLockObservationMarksLockedState() {
+        let app = AppDelegate()
+        XCTAssertFalse(app.sawScreenLock)
+
+        // Screensaver start is a trusted local lock observation.
+        app.onScreensaverStart()
+        XCTAssertTrue(app.sawScreenLock)
+
+        app.onScreensaverStop()
+        // Stopping the screensaver does not erase the observation; the flag
+        // is only consumed by a verified unlock transition.
+        XCTAssertTrue(app.sawScreenLock)
     }
 
     func testConfirmationAfterSleepInvalidationDoesNotWakeDisplay() {
